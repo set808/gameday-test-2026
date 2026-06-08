@@ -16,6 +16,11 @@ cd "${REPO_ROOT}"
 URL_FILE="${REPO_ROOT}/var/webhook_url.txt"
 rm -f "${URL_FILE}"
 
+# Build a CA bundle including any corp-installed CAs so the cloudflared and
+# agent containers can verify TLS through a corp MITM proxy if one is active.
+# Harmless when no proxy is in use.
+bash "${REPO_ROOT}/scripts/lib/build-ca-bundle.sh"
+
 echo "[up] starting compose stack..."
 docker compose up -d --build
 

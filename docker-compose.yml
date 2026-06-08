@@ -29,10 +29,12 @@ services:
       NRIA_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY:?NEW_RELIC_LICENSE_KEY is required}
       NRIA_DISPLAY_NAME: gameday-compound-alert-agent
       NRIA_VERBOSE: "0"
+      SSL_CERT_FILE: /etc/ssl/corp-ca-bundle.pem
     volumes:
       - /:/host:ro
       - /var/run/docker.sock:/var/run/docker.sock
       - ./scaffolding/agent/newrelic-infra.yml:/etc/newrelic-infra.yml:ro
+      - ./var/ca-bundle.pem:/etc/ssl/corp-ca-bundle.pem:ro
     depends_on:
       - target
     restart: unless-stopped
@@ -62,6 +64,10 @@ services:
     image: cloudflare/cloudflared:latest
     container_name: compound-alert-cloudflared
     command: ["tunnel", "--no-autoupdate", "--url", "http://evaluator:8080"]
+    environment:
+      SSL_CERT_FILE: /etc/ssl/corp-ca-bundle.pem
+    volumes:
+      - ./var/ca-bundle.pem:/etc/ssl/corp-ca-bundle.pem:ro
     depends_on:
       evaluator:
         condition: service_healthy

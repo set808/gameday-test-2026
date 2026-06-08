@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars and fill in real values.
+# terraform.tfvars is gitignored; terraform.tfvars.example is committed.
+
+account_id   = 0000000          # your New Relic account ID
+user_api_key = "NRAK-..."       # NEW_RELIC_USER_API_KEY (admin scope)
+region       = "US"             # or "EU"
+
+# The public URL printed by ./scripts/up.sh. Re-apply when it changes
+# (cloudflared issues a fresh URL on each bring-up).
+webhook_url = "https://random-words.trycloudflare.com"
+
+# Defaults are sane for the bundled scenarios; override only if you know why.
+# target_container_name     = "compound-alert-target"
+# cpu_threshold_percent     = 80
+# memory_threshold_bytes    = 300000000
+# evaluation_window_seconds = 60

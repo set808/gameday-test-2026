@@ -105,20 +105,20 @@ Terraform) then Phase C (run outage). `scripts/verify.sh phase-c` must pass.
 
 ### Reference participant solution (Terraform)
 
-- [ ] T024 [P] [US1] Author `solutions/reference/terraform/variables.tf` declaring: `account_id` (number), `user_api_key` (string, sensitive), `target_container_name` (string, default `"compound-alert-target"`), `webhook_url` (string), `cpu_threshold_percent` (number, default 80), `memory_threshold_bytes` (number, default 300000000)
-- [ ] T025 [US1] Author `solutions/reference/terraform/main.tf`: `terraform { required_providers { newrelic = ... } }`; `provider "newrelic"` configured from variables; `newrelic_alert_policy.compound` with `incident_preference = "PER_POLICY"`; `newrelic_nrql_alert_condition.cpu` querying `FROM ContainerSample SELECT average(cpuPercent) WHERE containerName = '${var.target_container_name}'` with the CPU threshold; `newrelic_nrql_alert_condition.memory` querying `FROM ContainerSample SELECT average(memoryResidentSizeBytes) WHERE containerName = '${var.target_container_name}'` with the memory threshold; `newrelic_notification_destination` of type `WEBHOOK` pointing at `${var.webhook_url}/webhook`; `newrelic_notification_channel` with a JSON template that emits a body conformant to `contracts/payload-schema.json` (using NR template variables for `incident_id`, `opened_at`, and a computed `signals` array based on which conditions are violating); `newrelic_workflow` filtering on the policy and routing to the destination. Depends on T024, T006
-- [ ] T026 [P] [US1] Author `solutions/reference/terraform/outputs.tf` exposing `policy_id`, `workflow_id`, `destination_id` for verification
-- [ ] T027 [P] [US1] Author `solutions/reference/terraform/terraform.tfvars.example` with placeholder lines for each input variable
-- [ ] T028 [P] [US1] Author `solutions/reference/README.md` with a prominent "DO NOT PEEK during the GameDay" note at the top, plus apply/destroy instructions and a link to the contract section in the root README
+- [X] T024 [P] [US1] Author `solutions/reference/terraform/variables.tf` declaring: `account_id` (number), `user_api_key` (string, sensitive), `target_container_name` (string, default `"compound-alert-target"`), `webhook_url` (string), `cpu_threshold_percent` (number, default 80), `memory_threshold_bytes` (number, default 300000000)
+- [X] T025 [US1] Author `solutions/reference/terraform/main.tf`: `terraform { required_providers { newrelic = ... } }`; `provider "newrelic"` configured from variables; `newrelic_alert_policy.compound` with `incident_preference = "PER_POLICY"`; `newrelic_nrql_alert_condition.cpu` querying `FROM ContainerSample SELECT average(cpuPercent) WHERE containerName = '${var.target_container_name}'` with the CPU threshold; `newrelic_nrql_alert_condition.memory` querying `FROM ContainerSample SELECT average(memoryResidentSizeBytes) WHERE containerName = '${var.target_container_name}'` with the memory threshold; `newrelic_notification_destination` of type `WEBHOOK` pointing at `${var.webhook_url}/webhook`; `newrelic_notification_channel` with a JSON template that emits a body conformant to `contracts/payload-schema.json` (using NR template variables for `incident_id`, `opened_at`, and a computed `signals` array based on which conditions are violating); `newrelic_workflow` filtering on the policy and routing to the destination. Depends on T024, T006
+- [X] T026 [P] [US1] Author `solutions/reference/terraform/outputs.tf` exposing `policy_id`, `workflow_id`, `destination_id` for verification
+- [X] T027 [P] [US1] Author `solutions/reference/terraform/terraform.tfvars.example` with placeholder lines for each input variable
+- [X] T028 [P] [US1] Author `solutions/reference/README.md` with a prominent "DO NOT PEEK during the GameDay" note at the top, plus apply/destroy instructions and a link to the contract section in the root README
 
 ### Outage scenario
 
-- [ ] T029 [P] [US1] Implement `scenarios/outage.sh`: print banner with absolute parameters; run `docker compose exec target stress-ng --cpu 4 --vm 1 --vm-bytes 384M -t 120s`; exit non-zero if target service is not running. Constitution III: no host-relative knobs
+- [X] T029 [P] [US1] Implement `scenarios/outage.sh`: print banner with absolute parameters; run `docker compose exec target stress-ng --cpu 4 --vm 1 --vm-bytes 384M -t 120s`; exit non-zero if target service is not running. Constitution III: no host-relative knobs
 
 ### Phase B + Phase C verification
 
-- [ ] T030 [US1] Implement `scripts/verify.sh phase-b` checks (with reference Terraform applied): NerdGraph query confirms two NRQL conditions exist with `event = ContainerSample` and a `containerName` filter; alert policy has `incident_preference = PER_POLICY`; notification destination URL matches contents of `var/webhook_url.txt`. Depends on T022, T025
-- [ ] T031 [US1] Implement `scripts/verify.sh phase-c` checks: tail `var/verdicts.log`, parse the last JSON line; assert `verdict == "PASSED"`, `set(signals_seen) == {"cpu_saturation","memory_saturation"}`, `signals_missing == []`. Depends on T022, T014
+- [X] T030 [US1] Implement `scripts/verify.sh phase-b` checks (with reference Terraform applied): NerdGraph query confirms two NRQL conditions exist with `event = ContainerSample` and a `containerName` filter; alert policy has `incident_preference = PER_POLICY`; notification destination URL matches contents of `var/webhook_url.txt`. Depends on T022, T025
+- [X] T031 [US1] Implement `scripts/verify.sh phase-c` checks: tail `var/verdicts.log`, parse the last JSON line; assert `verdict == "PASSED"`, `set(signals_seen) == {"cpu_saturation","memory_saturation"}`, `signals_missing == []`. Depends on T022, T014
 
 **Checkpoint**: Outage scenario reproducibly produces PASSED. SC-003 satisfied for the reference design. The pipeline is end-to-end demonstrable.
 
@@ -137,11 +137,11 @@ CPU saturates.
 
 ### Noise scenario
 
-- [ ] T032 [P] [US2] Implement `scenarios/noise.sh`: print banner with absolute parameters; run `docker compose exec target stress-ng --cpu 4 -t 120s`; exit non-zero if target service is not running. Constitution III: no host-relative knobs
+- [X] T032 [P] [US2] Implement `scenarios/noise.sh`: print banner with absolute parameters; run `docker compose exec target stress-ng --cpu 4 -t 120s`; exit non-zero if target service is not running. Constitution III: no host-relative knobs
 
 ### Phase D verification
 
-- [ ] T033 [US2] Implement `scripts/verify.sh phase-d` checks: tail `var/verdicts.log`, parse the last JSON line; assert `verdict == "FAILED"`, `signals_seen == ["cpu_saturation"]`, `signals_missing == ["memory_saturation"]`, and `rationale` substring contains "memory not elevated". Depends on T022, T014
+- [X] T033 [US2] Implement `scripts/verify.sh phase-d` checks: tail `var/verdicts.log`, parse the last JSON line; assert `verdict == "FAILED"`, `signals_seen == ["cpu_saturation"]`, `signals_missing == ["memory_saturation"]`, and `rationale` substring contains "memory not elevated". Depends on T022, T014
 
 **Checkpoint**: Both halves of the demo's argument are demonstrable from the reference design. The compound contrast (US1 PASSED vs US2 FAILED) is provable on demand.
 

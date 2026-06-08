@@ -103,12 +103,116 @@ phase_a() {
 }
 
 # ---------------------------------------------------------------------------
-# Phase B/C/D/E — implemented in later tasks
+# Phase B — participant solution applied to New Relic
 # ---------------------------------------------------------------------------
 
-phase_b() { echo "[verify] phase-b not yet implemented" >&2; return 64; }
-phase_c() { echo "[verify] phase-c not yet implemented" >&2; return 64; }
-phase_d() { echo "[verify] phase-d not yet implemented" >&2; return 64; }
+phase_b() {
+  require_env
+
+  local url_file="${REPO_ROOT}/var/webhook_url.txt"
+  if [ ! -s "${url_file}" ]; then
+    echo "[verify] phase-b FAIL: ${url_file} missing; run ./scripts/up.sh first" >&2
+    return 1
+  fi
+  local expected_url
+  expected_url=$(tr -d '[:space:]' < "${url_file}")"/webhook"
+
+  # Conditions: at least 2 NRQL conditions exist whose query references
+  # ContainerSample and containerName.
+  local conds_query
+  conds_query=$(jq -nc --arg acct "${NEW_RELIC_ACCOUNT_ID}" \
+    '{query: ("{ actor { account(id: " + $acct + ") { alerts { nrqlConditionsSearch(searchCriteria: {nameLike: \"saturation\"}) { nrqlConditions { id name nrql { query } } } } } } }")}')
+  local conds_resp
+  conds_resp=$(curl -sS -X POST https://api.newrelic.com/graphql \
+    -H "API-Key: ${NEW_RELIC_USER_API_KEY}" \
+    -H "Content-Type: application/json" \
+    -d "${conds_query}")
+  local container_count
+  container_count=$(echo "${conds_resp}" | jq '[.data.actor.account.alerts.nrqlConditionsSearch.nrqlConditions[] | select(.nrql.query | test("ContainerSample") and test("containerName"))] | length')
+  if [ -z "${container_count}" ] || [ "${container_count}" -lt 2 ]; then
+    echo "[verify] phase-b FAIL: expected >=2 NRQL conditions on ContainerSample/containerName, found ${container_count:-0}" >&2
+    return 1
+  fi
+  echo "[OK] alert conditions: ${container_count} on ContainerSample filtered by containerName"
+
+  # Destination: a WEBHOOK destination's URL property matches the expected URL.
+  local dests_query
+  dests_query=$(jq -nc --arg acct "${NEW_RELIC_ACCOUNT_ID}" \
+    '{query: ("{ actor { account(id: " + $acct + ") { aiNotifications { destinations(filters: {type: WEBHOOK}) { entities { id name properties { key value } } } } } } }")}')
+  local dests_resp
+  dests_resp=$(curl -sS -X POST https://api.newrelic.com/graphql \
+    -H "API-Key: ${NEW_RELIC_USER_API_KEY}" \
+    -H "Content-Type: application/json" \
+    -d "${dests_query}")
+  local match
+  match=$(echo "${dests_resp}" | jq -r --arg url "${expected_url}" \
+    '[.data.actor.account.aiNotifications.destinations.entities[] | .properties[] | select(.key == "url" and .value == $url)] | length')
+  if [ -z "${match}" ] || [ "${match}" -eq 0 ]; then
+    echo "[verify] phase-b FAIL: no WEBHOOK destination URL matches ${expected_url}" >&2
+    echo "[verify] (re-apply Terraform after each ./scripts/up.sh; the URL changes per run.)" >&2
+    return 1
+  fi
+  echo "[OK] webhook destination URL matches captured tunnel URL"
+}
+
+# ---------------------------------------------------------------------------
+# Phase C/D — verdict assertions against var/verdicts.log
+# ---------------------------------------------------------------------------
+
+assert_last_verdict() {
+  # Args: $1 = expected verdict ("PASSED"|"FAILED")
+  #       $2 = expected JSON array of signals_seen, sorted (e.g. '["cpu_saturation","memory_saturation"]')
+  #       $3 = optional rationale substring
+  local want_verdict="$1"
+  local want_seen="$2"
+  local want_rationale="${3:-}"
+
+  local line
+  line=$(last_verdict_json) || return 1
+
+  local got_verdict got_seen got_missing got_rationale
+  got_verdict=$(echo "${line}" | jq -r '.verdict')
+  got_seen=$(echo "${line}" | jq -c '.signals_seen | sort')
+  got_missing=$(echo "${line}" | jq -c '.signals_missing | sort')
+  got_rationale=$(echo "${line}" | jq -r '.rationale')
+
+  if [ "${got_verdict}" != "${want_verdict}" ]; then
+    echo "[verify] FAIL: verdict ${got_verdict} != ${want_verdict}" >&2
+    echo "  full record: ${line}" >&2
+    return 1
+  fi
+  echo "[OK] last verdict: ${got_verdict}"
+
+  if [ "${got_seen}" != "${want_seen}" ]; then
+    echo "[verify] FAIL: signals_seen ${got_seen} != ${want_seen}" >&2
+    return 1
+  fi
+  echo "[OK] signals_seen: ${got_seen}"
+
+  if [ -n "${want_rationale}" ]; then
+    if ! echo "${got_rationale}" | grep -qiF "${want_rationale}"; then
+      echo "[verify] FAIL: rationale missing substring '${want_rationale}'" >&2
+      echo "  got: ${got_rationale}" >&2
+      return 1
+    fi
+    echo "[OK] rationale contains: ${want_rationale}"
+  fi
+
+  echo "[OK] signals_missing: ${got_missing}"
+}
+
+phase_c() {
+  assert_last_verdict "PASSED" '["cpu_saturation","memory_saturation"]'
+}
+
+phase_d() {
+  assert_last_verdict "FAILED" '["cpu_saturation"]' "memory not elevated"
+}
+
+# ---------------------------------------------------------------------------
+# Phase E — first-time-participant runbook (pending)
+# ---------------------------------------------------------------------------
+
 phase_e() { echo "[verify] phase-e not yet implemented" >&2; return 64; }
 
 # ---------------------------------------------------------------------------

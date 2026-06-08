@@ -22,8 +22,11 @@ docker compose up -d --build
 echo "[up] waiting for cloudflared to advertise the public URL (up to 90s)..."
 URL=""
 for _ in $(seq 1 90); do
+  # cloudflared logs reference api.trycloudflare.com (its registration
+  # endpoint) before the real quick-tunnel URL lands; exclude it explicitly.
   URL="$(docker compose logs cloudflared 2>&1 \
           | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' \
+          | grep -v '^https://api\.' \
           | head -n 1 || true)"
   if [ -n "${URL}" ]; then
     printf '%s\n' "${URL}" > "${URL_FILE}"

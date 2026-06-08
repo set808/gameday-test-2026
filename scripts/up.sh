@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Single bring-up command for the scaffolding stack.
+# Validates credentials (Constitution V), starts the four services, waits for
+# the evaluator's health check and the cloudflared tunnel URL, and prints the
+# URL the participant pastes into their workflow destination.
+
+set -eu
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${REPO_ROOT}"
+
+# Validates the three required env vars and aborts on failure.
+# shellcheck disable=SC1091
+. "${REPO_ROOT}/scripts/lib/env.sh"
+
+URL_FILE="${REPO_ROOT}/var/webhook_url.txt"
+rm -f "${URL_FILE}"
+
+echo "[up] starting compose stack..."
+docker compose up -d --build
+
+echo "[up] waiting for cloudflared to advertise the public URL (up to 90s)..."
+for i in $(seq 1 90); do
+  if [ -s "${URL_FILE}" ]; then
+    URL="$(tr -d '[:space:]' < "${URL_FILE}")"
+    echo ""
+    echo "============================================================"
+    echo "[up] READY"
+    echo "[up] webhook URL: ${URL}"
+    echo "[up] participants paste this into their workflow destination."
+    echo "============================================================"
+    exit 0
+  fi
+  sleep 1
+done
+
+echo "[up] ERROR: cloudflared did not advertise a URL within 90s." >&2
+echo "[up] inspect logs with: docker compose logs cloudflared" >&2
+exit 1

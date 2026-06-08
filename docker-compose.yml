@@ -1,0 +1,68 @@
+# GameDay scaffolding stack.
+# Constitution III: target's CPU/memory ceilings are declared here as absolute
+# values; load scripts in scenarios/ use absolute knobs only.
+# Constitution IV: the evaluator mounts contracts/payload-schema.json read-only;
+# this is the single source of truth shared with participants' workflow templates.
+# Constitution V: NEW_RELIC_LICENSE_KEY (ingest) is consumed by the agent only;
+# the User API key is consumed only by Terraform, never by this stack.
+
+services:
+  target:
+    build:
+      context: scaffolding/target
+    container_name: compound-alert-target
+    command: ["sleep", "infinity"]
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 512M
+
+  agent:
+    image: newrelic/infrastructure-bundle:latest
+    container_name: compound-alert-agent
+    pid: host
+    privileged: true
+    cap_add:
+      - SYS_PTRACE
+    environment:
+      NRIA_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY:?NEW_RELIC_LICENSE_KEY is required}
+      NRIA_DISPLAY_NAME: gameday-compound-alert-agent
+      NRIA_VERBOSE: "0"
+    volumes:
+      - /:/host:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./scaffolding/agent/newrelic-infra.yml:/etc/newrelic-infra.yml:ro
+    depends_on:
+      - target
+    restart: unless-stopped
+
+  evaluator:
+    build:
+      context: .
+      dockerfile: scaffolding/evaluator/Dockerfile
+    container_name: compound-alert-evaluator
+    volumes:
+      - ./contracts:/app/contracts:ro
+      - ./var:/app/var
+    expose:
+      - "8080"
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/healthz').status == 200 else 1)\""
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: compound-alert-cloudflared
+    entrypoint: ["/bin/sh", "/etc/cloudflared/entrypoint.sh"]
+    volumes:
+      - ./scaffolding/exposure:/etc/cloudflared:ro
+      - ./var:/shared
+    depends_on:
+      evaluator:
+        condition: service_healthy
+    restart: unless-stopped

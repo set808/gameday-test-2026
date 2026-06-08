@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gameday-demo.local/schemas/alert-webhook-payload-v1.json",
+  "title": "Compound Alert Webhook Payload",
+  "description": "Contract between a participant's workflow destination and the local evaluator. Conforming payloads are graded; non-conforming payloads are rejected with a clear error.",
+  "type": "object",
+  "required": ["container_name", "incident_id", "signals", "opened_at"],
+  "additionalProperties": false,
+  "properties": {
+    "scenario": {
+      "type": "string",
+      "description": "OPTIONAL hint, echoed in the verdict if provided. Workflow templates that do not know the scenario should omit this.",
+      "enum": ["noise", "outage"]
+    },
+    "container_name": {
+      "type": "string",
+      "description": "The containerName attribute the participant's NRQL filtered on. The evaluator soft-checks this against its configured target name.",
+      "minLength": 1
+    },
+    "incident_id": {
+      "type": "string",
+      "description": "Identifier for the New Relic incident, used for cross-reference back to the UI.",
+      "minLength": 1
+    },
+    "signals": {
+      "type": "array",
+      "description": "Closed set of saturation signals present in this incident. The compound rule (PASSED iff both present) is evaluated over this array.",
+      "items": {
+        "type": "string",
+        "enum": ["cpu_saturation", "memory_saturation"]
+      },
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+    },
+    "opened_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp at which the New Relic incident opened."
+    }
+  }
+}

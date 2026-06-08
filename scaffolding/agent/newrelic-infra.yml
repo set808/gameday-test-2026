@@ -1,0 +1,7 @@
+# New Relic Infrastructure agent config.
+# License key (NRIA_LICENSE_KEY) comes from compose env; never hard-coded
+# (Constitution V).
+display_name: gameday-compound-alert-agent
+verbose: 0
+log:
+  level: info

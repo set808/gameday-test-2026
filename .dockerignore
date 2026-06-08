@@ -1,0 +1,15 @@
+.git/
+.gitignore
+.dockerignore
+.env
+var/
+solutions/
+specs/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+.venv/
+venv/
+.DS_Store
+*.tfstate*
+.terraform/

@@ -1,0 +1,34 @@
+# Credentials and runtime artifacts
+.env
+.env.*
+!.env.example
+var/*
+!var/.gitkeep
+
+# Participant solutions (each participant's own work, kept out of source control)
+solutions/me/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+crash.log
+
+# Python (evaluator)
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/*
+!.vscode/settings.json
+.idea/

@@ -1,0 +1,11 @@
+# Override of /etc/newrelic-infra/integrations.d/docker-config.yml.
+# nri-docker's default cgroups-v2 path resolution doesn't match Rancher
+# Desktop's /sys/fs/cgroup/docker/<id>/ layout, so it can't read container
+# metrics. --use_docker_api makes it pull cpu/memory stats from the Docker
+# API directly (cgroups v2 only; ignored on v1) and bypasses the issue.
+# Same flag is harmless on Docker Desktop and on the future EC2 / CFN port.
+integrations:
+  - name: nri-docker
+    interval: 15s
+    env:
+      USE_DOCKER_API: "true"

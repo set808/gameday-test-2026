@@ -20,9 +20,13 @@ echo "[up] starting compose stack..."
 docker compose up -d --build
 
 echo "[up] waiting for cloudflared to advertise the public URL (up to 90s)..."
-for i in $(seq 1 90); do
-  if [ -s "${URL_FILE}" ]; then
-    URL="$(tr -d '[:space:]' < "${URL_FILE}")"
+URL=""
+for _ in $(seq 1 90); do
+  URL="$(docker compose logs cloudflared 2>&1 \
+          | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' \
+          | head -n 1 || true)"
+  if [ -n "${URL}" ]; then
+    printf '%s\n' "${URL}" > "${URL_FILE}"
     echo ""
     echo "============================================================"
     echo "[up] READY"

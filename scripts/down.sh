@@ -12,7 +12,6 @@ echo "[down] stopping compose stack..."
 docker compose down -v
 
 rm -f "${REPO_ROOT}/var/webhook_url.txt" \
-      "${REPO_ROOT}/var/cloudflared.log" \
       "${REPO_ROOT}/var/verdicts.log"
 
 echo "[down] done."

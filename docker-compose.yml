@@ -56,12 +56,12 @@ services:
       retries: 6
 
   cloudflared:
+    # The official image is distroless (no /bin/sh), so we run the cloudflared
+    # binary directly and have scripts/up.sh poll `docker compose logs
+    # cloudflared` for the trycloudflare.com URL.
     image: cloudflare/cloudflared:latest
     container_name: compound-alert-cloudflared
-    entrypoint: ["/bin/sh", "/etc/cloudflared/entrypoint.sh"]
-    volumes:
-      - ./scaffolding/exposure:/etc/cloudflared:ro
-      - ./var:/shared
+    command: ["tunnel", "--no-autoupdate", "--url", "http://evaluator:8080"]
     depends_on:
       evaluator:
         condition: service_healthy

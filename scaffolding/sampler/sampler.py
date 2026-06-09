@@ -45,37 +45,87 @@ INSIGHTS_URL = (
 )
 
 
-def cpu_percent(stats: dict[str, Any]) -> float:
-    """Standard Docker cpuPercent formula: delta of container CPU over delta of
-    system CPU, scaled by number of online CPUs."""
-    cpu = stats.get("cpu_stats", {})
-    pre = stats.get("precpu_stats", {})
+_cpu_state: dict[str, Any] = {"last_total_ns": None, "last_at": None}
 
-    cpu_delta = cpu.get("cpu_usage", {}).get("total_usage", 0) - pre.get(
-        "cpu_usage", {}
-    ).get("total_usage", 0)
-    sys_delta = cpu.get("system_cpu_usage", 0) - pre.get("system_cpu_usage", 0)
-    online = (
+
+def cpu_percent(stats: dict[str, Any]) -> float:
+    """Wall-time-based cpuPercent: doesn't depend on the daemon populating
+    `system_cpu_usage` (which Rancher's cgroups-v2 daemon does not, breaking
+    the standard formula). Tracks our own previous sample's monotonic time and
+    container total CPU usage, and computes:
+
+        cpu% = (delta_total_ns / (wall_delta_s * online_cpus * 1e9)) * 100
+
+    where the denominator is the maximum possible CPU-time the container could
+    have spent during the elapsed wall window. First sample after startup
+    returns 0 (no baseline yet).
+    """
+    cpu = stats.get("cpu_stats") or {}
+    total_ns = int((cpu.get("cpu_usage") or {}).get("total_usage") or 0)
+    online = int(
         cpu.get("online_cpus")
-        or len(cpu.get("cpu_usage", {}).get("percpu_usage") or [])
+        or len((cpu.get("cpu_usage") or {}).get("percpu_usage") or [])
         or 1
     )
+    now = time.monotonic()
 
-    if sys_delta > 0 and cpu_delta > 0:
-        return round((cpu_delta / sys_delta) * online * 100.0, 3)
-    return 0.0
+    last_total = _cpu_state["last_total_ns"]
+    last_at = _cpu_state["last_at"]
+    _cpu_state["last_total_ns"] = total_ns
+    _cpu_state["last_at"] = now
+
+    if last_total is None or last_at is None:
+        return 0.0
+
+    cpu_delta_ns = total_ns - last_total
+    wall_delta_ns = (now - last_at) * online * 1_000_000_000.0
+    if wall_delta_ns <= 0 or cpu_delta_ns <= 0:
+        return 0.0
+    return round((cpu_delta_ns / wall_delta_ns) * 100.0, 3)
 
 
 def memory_rss(stats: dict[str, Any]) -> int:
-    """RSS-equivalent: usage minus inactive_file (cgroups v2 norm)."""
-    mem = stats.get("memory_stats", {})
+    """RSS-equivalent. cgroups v1 uses `usage - cache`; cgroups v2 uses
+    `usage - inactive_file` (or `anon` directly, where present). Falls back
+    to raw `usage` if no breakdown is available."""
+    mem = stats.get("memory_stats") or {}
     usage = int(mem.get("usage") or 0)
-    inactive = int((mem.get("stats") or {}).get("inactive_file") or 0)
-    return max(usage - inactive, 0)
+    sub = mem.get("stats") or {}
+    anon = int(sub.get("anon") or 0)
+    if anon:
+        return anon
+    inactive = int(sub.get("inactive_file") or sub.get("total_inactive_file") or 0)
+    cache = int(sub.get("cache") or sub.get("total_cache") or 0)
+    return max(usage - max(inactive, cache), 0) or usage
 
 
 def memory_limit(stats: dict[str, Any]) -> int:
     return int((stats.get("memory_stats") or {}).get("limit") or 0)
+
+
+_dumped_once = False
+
+
+def _maybe_dump(stats: dict[str, Any]) -> None:
+    """One-shot raw dump of the stats keys so we can see what Rancher's daemon
+    populates and what it doesn't. Helpful when fields are unexpectedly empty."""
+    global _dumped_once
+    if _dumped_once:
+        return
+    _dumped_once = True
+    cpu = stats.get("cpu_stats") or {}
+    mem = stats.get("memory_stats") or {}
+    log.info(
+        "stats sample shape: cpu_keys=%s cpu_usage_keys=%s online_cpus=%s "
+        "memory_keys=%s memory_stats_keys=%s memory_usage=%s memory_limit=%s",
+        sorted(cpu.keys()),
+        sorted((cpu.get("cpu_usage") or {}).keys()),
+        cpu.get("online_cpus"),
+        sorted(mem.keys()),
+        sorted((mem.get("stats") or {}).keys()),
+        mem.get("usage"),
+        mem.get("limit"),
+    )
 
 
 def build_event(name: str, cid: str, stats: dict[str, Any]) -> dict[str, Any]:
@@ -128,6 +178,7 @@ def main() -> None:
                 time.sleep(POLL_INTERVAL)
                 continue
             stats = container.stats(stream=False)
+            _maybe_dump(stats)
             event = build_event(TARGET, container.id, stats)
             log.info(
                 "sample cpu=%.2f%% rss=%dMB",

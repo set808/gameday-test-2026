@@ -213,7 +213,60 @@ phase_d() {
 # Phase E — first-time-participant runbook (pending)
 # ---------------------------------------------------------------------------
 
-phase_e() { echo "[verify] phase-e not yet implemented" >&2; return 64; }
+phase_e() {
+  cat <<EOF
+============================================================
+phase-e: first-time-participant reproducibility runbook
+
+Walks the full GameDay flow:
+  1. Confirms scaffolding is healthy (phase-a).
+  2. Reminds you to apply YOUR OWN IaC from solutions/me/ (NOT
+     solutions/reference/). Soft-checks that solutions/reference/
+     hasn't been edited since the last commit.
+  3. Runs the noise scenario, asserts FAILED (phase-d).
+  4. Runs the outage scenario, asserts PASSED (phase-c).
+
+This phase has manual gates; it is NOT meant to run unattended.
+============================================================
+EOF
+
+  echo "[phase-e] step 1: phase-a"
+  phase_a || { echo "[phase-e] FAIL: scaffolding isn't ready" >&2; return 1; }
+
+  if command -v git >/dev/null 2>&1 \
+     && git -C "${REPO_ROOT}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    if ! git -C "${REPO_ROOT}" diff --quiet -- solutions/reference 2>/dev/null \
+       || ! git -C "${REPO_ROOT}" diff --quiet --cached -- solutions/reference 2>/dev/null; then
+      echo "[phase-e] WARNING: solutions/reference/ has uncommitted edits;" >&2
+      echo "[phase-e] you may have peeked. This is a soft check." >&2
+    fi
+  fi
+
+  cat <<EOF
+
+[phase-e] step 2: apply YOUR alerting design
+
+  Apply your IaC from solutions/me/ now. When you've applied it and
+  the destination URL points at $(cat "${REPO_ROOT}/var/webhook_url.txt" 2>/dev/null || echo '<no URL captured>'),
+  press Enter to continue. Ctrl-C to abort.
+EOF
+  read -r _
+
+  echo "[phase-e] step 3: run noise scenario, assert FAILED"
+  "${REPO_ROOT}/scenarios/noise.sh" || true
+  echo "[phase-e] waiting 90s for verdict..."
+  sleep 90
+  phase_d || { echo "[phase-e] FAIL: noise did not produce FAILED" >&2; return 1; }
+
+  echo "[phase-e] step 4: run outage scenario, assert PASSED"
+  "${REPO_ROOT}/scenarios/outage.sh" || true
+  echo "[phase-e] waiting 90s for verdict..."
+  sleep 90
+  phase_c || { echo "[phase-e] FAIL: outage did not produce PASSED" >&2; return 1; }
+
+  echo ""
+  echo "[OK] phase-e: both verdicts produced; the demo is reproducible from your design."
+}
 
 # ---------------------------------------------------------------------------
 # Dispatcher

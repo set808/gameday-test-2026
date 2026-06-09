@@ -6,7 +6,9 @@ var/*
 !var/.gitkeep
 
 # Participant solutions (each participant's own work, kept out of source control)
-solutions/me/
+# README.md is committed as a template; everything else is gitignored.
+solutions/me/*
+!solutions/me/README.md
 
 # Terraform
 .terraform/
@@ -29,6 +31,8 @@ venv/
 .DS_Store
 Thumbs.db
 *.swp
+*~
+*.bak
 .vscode/*
 !.vscode/settings.json
 .idea/

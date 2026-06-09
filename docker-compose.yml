@@ -65,7 +65,11 @@ services:
     # cloudflared` for the trycloudflare.com URL.
     image: cloudflare/cloudflared:latest
     container_name: compound-alert-cloudflared
-    command: ["tunnel", "--no-autoupdate", "--url", "http://evaluator:8080"]
+    # --protocol http2 forces TLS-over-TCP/443 instead of QUIC (UDP).
+    # Corporate firewalls and TLS-inspecting proxies frequently block UDP, so
+    # the default QUIC transport never finishes its handshake. http2 reuses
+    # the same path the rest of the stack is already going through.
+    command: ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://evaluator:8080"]
     environment:
       SSL_CERT_FILE: /etc/ssl/corp-ca-bundle.pem
     volumes:

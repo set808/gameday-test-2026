@@ -69,13 +69,13 @@ phase_a() {
   # 1. Services running
   local running
   running=$(docker compose ps --status running --services 2>/dev/null | sort | tr '\n' ' ')
-  for svc in agent cloudflared evaluator target; do
+  for svc in cloudflared evaluator sampler target; do
     case " ${running} " in
       *" ${svc} "*) ;;
       *) echo "[verify] phase-a FAIL: service '${svc}' not running" >&2; return 1 ;;
     esac
   done
-  echo "[OK] services running: target, agent, evaluator, cloudflared"
+  echo "[OK] services running: target, sampler, evaluator, cloudflared"
 
   # 2. Webhook URL captured
   local url_file="${REPO_ROOT}/var/webhook_url.txt"

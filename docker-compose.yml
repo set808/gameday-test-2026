@@ -18,23 +18,24 @@ services:
           cpus: "1.5"
           memory: 512M
 
-  agent:
-    image: newrelic/infrastructure-bundle:latest
-    container_name: compound-alert-agent
-    pid: host
-    privileged: true
-    cap_add:
-      - SYS_PTRACE
+  # Custom ContainerSample sampler. Replaces the New Relic Infrastructure
+  # agent's nri-docker integration, which can't read cgroup paths on Rancher
+  # Desktop's lima VM. Polls Docker stats API directly and ingests as
+  # ContainerSample via insights-collector.newrelic.com. The participant's
+  # NRQL queries against ContainerSample / containerName are unchanged.
+  sampler:
+    build:
+      context: scaffolding/sampler
+    container_name: compound-alert-sampler
     environment:
-      NRIA_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY:?NEW_RELIC_LICENSE_KEY is required}
-      NRIA_DISPLAY_NAME: gameday-compound-alert-agent
-      NRIA_LOG_LEVEL: ${NRIA_LOG_LEVEL:-info}
+      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY:?NEW_RELIC_LICENSE_KEY is required}
+      NEW_RELIC_ACCOUNT_ID: ${NEW_RELIC_ACCOUNT_ID:?NEW_RELIC_ACCOUNT_ID is required}
+      TARGET_CONTAINER_NAME: compound-alert-target
+      POLL_INTERVAL_SECONDS: "5"
       SSL_CERT_FILE: /etc/ssl/corp-ca-bundle.pem
+      REQUESTS_CA_BUNDLE: /etc/ssl/corp-ca-bundle.pem
     volumes:
-      - /:/host:ro
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./scaffolding/agent/newrelic-infra.yml:/etc/newrelic-infra.yml:ro
-      - ./scaffolding/agent/docker-config.yml:/etc/newrelic-infra/integrations.d/docker-config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./var/ca-bundle.pem:/etc/ssl/corp-ca-bundle.pem:ro
     depends_on:
       - target

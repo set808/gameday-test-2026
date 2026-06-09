@@ -49,24 +49,19 @@ _cpu_state: dict[str, Any] = {"last_total_ns": None, "last_at": None}
 
 
 def cpu_percent(stats: dict[str, Any]) -> float:
-    """Wall-time-based cpuPercent: doesn't depend on the daemon populating
-    `system_cpu_usage` (which Rancher's cgroups-v2 daemon does not, breaking
-    the standard formula). Tracks our own previous sample's monotonic time and
-    container total CPU usage, and computes:
+    """Wall-time-based cpuPercent in the "% of one CPU" convention used by
+    `docker stats` and New Relic's ContainerSample (so a container using all
+    of two cores reads ~200%, and the standard 80% threshold means "more than
+    80% of one core's worth of work").
 
-        cpu% = (delta_total_ns / (wall_delta_s * online_cpus * 1e9)) * 100
+        cpu% = (delta_total_ns / wall_delta_ns) * 100
 
-    where the denominator is the maximum possible CPU-time the container could
-    have spent during the elapsed wall window. First sample after startup
-    returns 0 (no baseline yet).
+    Doesn't depend on the daemon populating `system_cpu_usage` (which
+    Rancher's cgroups-v2 daemon does not). First sample after startup returns
+    0 (no baseline yet).
     """
     cpu = stats.get("cpu_stats") or {}
     total_ns = int((cpu.get("cpu_usage") or {}).get("total_usage") or 0)
-    online = int(
-        cpu.get("online_cpus")
-        or len((cpu.get("cpu_usage") or {}).get("percpu_usage") or [])
-        or 1
-    )
     now = time.monotonic()
 
     last_total = _cpu_state["last_total_ns"]
@@ -78,7 +73,7 @@ def cpu_percent(stats: dict[str, Any]) -> float:
         return 0.0
 
     cpu_delta_ns = total_ns - last_total
-    wall_delta_ns = (now - last_at) * online * 1_000_000_000.0
+    wall_delta_ns = (now - last_at) * 1_000_000_000.0
     if wall_delta_ns <= 0 or cpu_delta_ns <= 0:
         return 0.0
     return round((cpu_delta_ns / wall_delta_ns) * 100.0, 3)

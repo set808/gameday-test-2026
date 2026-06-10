@@ -12,7 +12,7 @@ cd "${REPO_ROOT}"
 CPU_WORKERS=4
 VM_WORKERS=1
 VM_BYTES="384M"
-DURATION="120s"
+DURATION="180s"
 
 cat <<EOF
 ============================================================

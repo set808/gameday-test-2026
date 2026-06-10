@@ -260,14 +260,14 @@ EOF
 
   echo "[phase-e] step 3: run outage scenario (clean state), assert PASSED"
   "${REPO_ROOT}/scenarios/outage.sh" || true
-  echo "[phase-e] waiting 90s for verdict..."
-  sleep 90
+  echo "[phase-e] waiting 120s for the alert to open + workflow to deliver..."
+  sleep 120
   phase_c || { echo "[phase-e] FAIL: outage did not produce PASSED" >&2; return 1; }
 
   echo "[phase-e] step 4: run noise scenario, assert FAILED"
   "${REPO_ROOT}/scenarios/noise.sh" || true
-  echo "[phase-e] waiting 90s for verdict..."
-  sleep 90
+  echo "[phase-e] waiting 120s for the alert to open + workflow to deliver..."
+  sleep 120
   phase_d || { echo "[phase-e] FAIL: noise did not produce FAILED" >&2; return 1; }
 
   echo ""

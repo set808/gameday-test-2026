@@ -9,7 +9,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 
 CPU_WORKERS=4
-DURATION="120s"
+DURATION="180s"
 
 cat <<EOF
 ============================================================

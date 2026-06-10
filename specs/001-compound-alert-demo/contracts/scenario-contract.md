@@ -28,7 +28,7 @@ memory below threshold.
 **Bounds (Constitution Principle III)**:
 - 4 CPU workers, fixed; the target is capped at `cpus: 1.5` so workers contend within the
   cap regardless of host capacity.
-- 120-second duration, fixed.
+- 180-second duration, fixed (long enough for NR's 60s threshold_duration + sustained-overlap window + workflow processing).
 - No memory load.
 
 **Exit code semantics**:
@@ -60,7 +60,7 @@ thresholds at the same time, in the same incident.
 - 4 CPU workers, fixed.
 - 1 VM worker holding 384 MB resident, fixed; target memory limit is `512M` so the load
   fits with headroom.
-- 120-second duration, fixed.
+- 180-second duration, fixed (long enough for NR's 60s threshold_duration + sustained-overlap window + workflow processing).
 
 ---
 

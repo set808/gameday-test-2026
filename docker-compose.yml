@@ -36,6 +36,7 @@ services:
       REQUESTS_CA_BUNDLE: /etc/ssl/corp-ca-bundle.pem
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys/fs/cgroup:/host/sys/fs/cgroup:ro
       - ./var/ca-bundle.pem:/etc/ssl/corp-ca-bundle.pem:ro
     depends_on:
       - target

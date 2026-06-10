@@ -192,6 +192,17 @@ Run `./scripts/verify.sh phase-b`. If the tunnel URL is fine, query
 `FROM NrAiNotification SELECT * SINCE 10 minutes ago` in the NR UI to see
 delivery status.
 
+**Outage produces FAILED with only `cpu_saturation` instead of PASSED.** This
+shows up when scenarios are chained tightly: a still-active `cpu_saturation`
+incident from a recent `noise.sh` keeps NR's grouping window from accumulating
+the outage's `memory_saturation` into the same issue, so the workflow fires with
+only one signal. Two ways to avoid it:
+- **Run `outage` first**, then `noise` (this is the order `phase-e` uses).
+- **If you must run `noise` then `outage`**, wait long enough between them for
+  NR's grouping window to expire (~5 minutes after the noise incident closes),
+  or `./scripts/down.sh && ./scripts/up.sh` and re-`terraform apply` between
+  scenarios for a hard reset.
+
 ---
 
 ## Repository layout

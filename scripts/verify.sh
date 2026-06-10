@@ -223,8 +223,14 @@ Walks the full GameDay flow:
   2. Reminds you to apply YOUR OWN IaC from solutions/me/ (NOT
      solutions/reference/). Soft-checks that solutions/reference/
      hasn't been edited since the last commit.
-  3. Runs the noise scenario, asserts FAILED (phase-d).
-  4. Runs the outage scenario, asserts PASSED (phase-c).
+  3. Runs the OUTAGE scenario first (clean state -> both signals
+     correlate into one issue -> PASSED).
+  4. Then runs the NOISE scenario (CPU only -> FAILED).
+
+Order matters: running noise first leaves a still-firing
+cpu_saturation incident open in New Relic's grouping window, which
+prevents outage's later memory_saturation from accumulating into the
+same issue. Outage-first sidesteps that.
 
 This phase has manual gates; it is NOT meant to run unattended.
 ============================================================
@@ -252,17 +258,17 @@ EOF
 EOF
   read -r _
 
-  echo "[phase-e] step 3: run noise scenario, assert FAILED"
-  "${REPO_ROOT}/scenarios/noise.sh" || true
-  echo "[phase-e] waiting 90s for verdict..."
-  sleep 90
-  phase_d || { echo "[phase-e] FAIL: noise did not produce FAILED" >&2; return 1; }
-
-  echo "[phase-e] step 4: run outage scenario, assert PASSED"
+  echo "[phase-e] step 3: run outage scenario (clean state), assert PASSED"
   "${REPO_ROOT}/scenarios/outage.sh" || true
   echo "[phase-e] waiting 90s for verdict..."
   sleep 90
   phase_c || { echo "[phase-e] FAIL: outage did not produce PASSED" >&2; return 1; }
+
+  echo "[phase-e] step 4: run noise scenario, assert FAILED"
+  "${REPO_ROOT}/scenarios/noise.sh" || true
+  echo "[phase-e] waiting 90s for verdict..."
+  sleep 90
+  phase_d || { echo "[phase-e] FAIL: noise did not produce FAILED" >&2; return 1; }
 
   echo ""
   echo "[OK] phase-e: both verdicts produced; the demo is reproducible from your design."

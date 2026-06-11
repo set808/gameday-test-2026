@@ -1,0 +1,38 @@
+# Credentials and runtime artifacts
+.env
+.env.*
+!.env.example
+var/*
+!var/.gitkeep
+
+# Participant solutions (each participant's own work, kept out of source control)
+# README.md is committed as a template; everything else is gitignored.
+solutions/me/*
+!solutions/me/README.md
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+crash.log
+
+# Python (evaluator)
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
+*.bak
+.vscode/*
+!.vscode/settings.json
+.idea/

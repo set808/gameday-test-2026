@@ -1,0 +1,81 @@
+# GameDay scaffolding stack.
+# Constitution III: target's CPU/memory ceilings are declared here as absolute
+# values; load scripts in scenarios/ use absolute knobs only.
+# Constitution IV: the evaluator mounts contracts/payload-schema.json read-only;
+# this is the single source of truth shared with participants' workflow templates.
+# Constitution V: NEW_RELIC_LICENSE_KEY (ingest) is consumed by the agent only;
+# the User API key is consumed only by Terraform, never by this stack.
+
+services:
+  target:
+    build:
+      context: scaffolding/target
+    container_name: compound-alert-target
+    command: ["sleep", "infinity"]
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 512M
+
+  # Custom ContainerSample sampler. Replaces the New Relic Infrastructure
+  # agent's nri-docker integration, which can't read cgroup paths on Rancher
+  # Desktop's lima VM. Polls Docker stats API directly and ingests as
+  # ContainerSample via insights-collector.newrelic.com. The participant's
+  # NRQL queries against ContainerSample / containerName are unchanged.
+  sampler:
+    build:
+      context: scaffolding/sampler
+    container_name: compound-alert-sampler
+    environment:
+      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY:?NEW_RELIC_LICENSE_KEY is required}
+      NEW_RELIC_ACCOUNT_ID: ${NEW_RELIC_ACCOUNT_ID:?NEW_RELIC_ACCOUNT_ID is required}
+      TARGET_CONTAINER_NAME: compound-alert-target
+      POLL_INTERVAL_SECONDS: "5"
+      SSL_CERT_FILE: /etc/ssl/corp-ca-bundle.pem
+      REQUESTS_CA_BUNDLE: /etc/ssl/corp-ca-bundle.pem
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys/fs/cgroup:/host/sys/fs/cgroup:ro
+      - ./var/ca-bundle.pem:/etc/ssl/corp-ca-bundle.pem:ro
+    depends_on:
+      - target
+    restart: unless-stopped
+
+  evaluator:
+    build:
+      context: .
+      dockerfile: scaffolding/evaluator/Dockerfile
+    container_name: compound-alert-evaluator
+    volumes:
+      - ./contracts:/app/contracts:ro
+      - ./var:/app/var
+    expose:
+      - "8080"
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/healthz').status == 200 else 1)\""
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  cloudflared:
+    # The official image is distroless (no /bin/sh), so we run the cloudflared
+    # binary directly and have scripts/up.sh poll `docker compose logs
+    # cloudflared` for the trycloudflare.com URL.
+    image: cloudflare/cloudflared:latest
+    container_name: compound-alert-cloudflared
+    # --protocol http2 forces TLS-over-TCP/443 instead of QUIC (UDP).
+    # Corporate firewalls and TLS-inspecting proxies frequently block UDP, so
+    # the default QUIC transport never finishes its handshake. http2 reuses
+    # the same path the rest of the stack is already going through.
+    command: ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://evaluator:8080"]
+    environment:
+      SSL_CERT_FILE: /etc/ssl/corp-ca-bundle.pem
+    volumes:
+      - ./var/ca-bundle.pem:/etc/ssl/corp-ca-bundle.pem:ro
+    depends_on:
+      evaluator:
+        condition: service_healthy
+    restart: unless-stopped

@@ -38,12 +38,34 @@ require_env() {
 }
 
 last_verdict_json() {
+  # Returns the BEST verdict for the most recent incident in the log.
+  #
+  # New Relic's workflow fires multiple times for a single incident as new
+  # conditions accumulate into the same issue. For an outage, the first
+  # delivery typically arrives with only CPU (FAILED) and a second delivery
+  # ~2-3 minutes later arrives with both signals (PASSED). We treat the
+  # incident's COMPOUND state as the authority: if any delivery for the most
+  # recent incident_id is PASSED, return that one.
   local log="${REPO_ROOT}/var/verdicts.log"
   if [ ! -s "${log}" ]; then
     echo "[verify] ERROR: ${log} is missing or empty" >&2
     return 1
   fi
-  tail -n 1 "${log}"
+  local last_id
+  last_id=$(tail -n 1 "${log}" | jq -r '.incident_id // empty')
+  if [ -z "${last_id}" ]; then
+    tail -n 1 "${log}"
+    return 0
+  fi
+  local for_incident
+  for_incident=$(grep -F "\"incident_id\": \"${last_id}\"" "${log}")
+  local passed
+  passed=$(echo "${for_incident}" | grep '"verdict": "PASSED"' | tail -n 1 || true)
+  if [ -n "${passed}" ]; then
+    echo "${passed}"
+  else
+    echo "${for_incident}" | tail -n 1
+  fi
 }
 
 nrql_count() {
@@ -260,14 +282,22 @@ EOF
 
   echo "[phase-e] step 3: run outage scenario (clean state), assert PASSED"
   "${REPO_ROOT}/scenarios/outage.sh" || true
-  echo "[phase-e] waiting 120s for the alert to open + workflow to deliver..."
-  sleep 120
+  # 240s is calibrated for NR's two-delivery pattern: the workflow fires once
+  # when the first condition opens the issue, and a second time when the second
+  # condition accumulates into the same issue. The compound (PASSED) verdict
+  # arrives in that second delivery, typically 2-3 minutes after the first.
+  echo "[phase-e] waiting 240s for both deliveries (NR re-fires the workflow as conditions accumulate)..."
+  sleep 240
   phase_c || { echo "[phase-e] FAIL: outage did not produce PASSED" >&2; return 1; }
 
   echo "[phase-e] step 4: run noise scenario, assert FAILED"
   "${REPO_ROOT}/scenarios/noise.sh" || true
-  echo "[phase-e] waiting 120s for the alert to open + workflow to deliver..."
-  sleep 120
+  # 240s is calibrated for NR's two-delivery pattern: the workflow fires once
+  # when the first condition opens the issue, and a second time when the second
+  # condition accumulates into the same issue. The compound (PASSED) verdict
+  # arrives in that second delivery, typically 2-3 minutes after the first.
+  echo "[phase-e] waiting 240s for both deliveries (NR re-fires the workflow as conditions accumulate)..."
+  sleep 240
   phase_d || { echo "[phase-e] FAIL: noise did not produce FAILED" >&2; return 1; }
 
   echo ""
